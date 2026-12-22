@@ -4,9 +4,14 @@ on:
   workflow_call:
     inputs:
       image-name:
-        description: "Nombre de la imagen sin registro (ej: maltamiranda-strix/api-demo)"
+        description: "Nombre de la imagen sin registro (ej: owner/repo)"
         type: string
         required: true
+      publish:
+        description: "Publicar en GHCR si el escaneo pasa (false en pull requests)"
+        type: boolean
+        required: false
+        default: true
       node-version:
         type: string
         required: false
@@ -28,12 +33,18 @@ on:
         description: Digest de la imagen publicada
         value: ${{ jobs.ci.outputs.digest }}
 
+# Sin permisos por defecto: cada job pide solo lo que necesita.
+permissions: {}
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      packages: write       # push a GHCR
+      attestations: write   # attestation de procedencia
+      id-token: write       # firma OIDC de la attestation
     outputs:
       image: ${{ steps.ref.outputs.image }}
       digest: ${{ steps.push.outputs.digest }}
@@ -49,18 +60,24 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         run: npm test
 
+      # Los inputs se pasan por variables de entorno (evita script injection)
       - name: Normalizar nombre de imagen
         id: ref
+        env:
+          IMAGE_NAME: ${{ inputs.image-name }}
         run: |
-          IMG="ghcr.io/$(echo '${{ inputs.image-name }}' | tr '[:upper:]' '[:lower:]')"
-          echo "image=${IMG}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          if [[ ! "$IMAGE_NAME" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::image-name inválido: $IMAGE_NAME"; exit 1
+          fi
+          IMG="ghcr.io/${IMAGE_NAME,,}"
           echo "name=${IMG}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMG}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Paso B (Seguridad): build local sin publicar + Trivy
       - name: Build local (load)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ inputs.context }}
           load: true
@@ -70,7 +87,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Escaneo Trivy (bloquea CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.ref.outputs.name }}:scan
           severity: CRITICAL
@@ -78,17 +95,19 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
 
-      # Paso C (Publicación): solo se llega acá si Trivy pasó
+      # Paso C (Publicación): solo si Trivy pasó y el llamador lo habilita
       - name: Login a GHCR
-        uses: docker/login-action@v3
+        if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Metadatos (tags y labels con SHA)
+        if: inputs.publish
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.ref.outputs.name }}
           tags: |
@@ -97,11 +116,20 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Publicar en GHCR
+        if: inputs.publish
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ inputs.context }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+
+      - name: Attestation de procedencia
+        if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.ref.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
