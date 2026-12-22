@@ -38,7 +38,7 @@ jobs:
 |---|---|---|---|
 | `image-name` | sí | | Nombre de imagen sin registro (`owner/repo`) |
 | `publish` | no | `true` | Publicar en GHCR (usar `false` en PRs) |
-| `node-version` | no | `20` | Versión de Node |
+| `node-version` | no | `26` | Versión de Node |
 | `working-directory` | no | `.` | Carpeta del `package.json` |
 | `context` | no | `.` | Contexto de build Docker |
 
@@ -59,3 +59,7 @@ Según [Secure use reference](https://docs.github.com/en/actions/reference/secur
 ### Versionado
 
 Los consumidores referencian `@v1`. Los cambios compatibles se publican moviendo el tag `v1`.
+
+## Documentación
+
+Arquitectura, decisiones de diseño, evidencias y referencias: [docs/arquitectura-ci-centralizada.pdf](docs/arquitectura-ci-centralizada.pdf).

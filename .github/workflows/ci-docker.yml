@@ -15,7 +15,7 @@ on:
       node-version:
         type: string
         required: false
-        default: "20"
+        default: "26"
       working-directory:
         type: string
         required: false
