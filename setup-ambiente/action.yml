@@ -4,7 +4,7 @@ inputs:
   node-version:
     description: Versión de Node.js
     required: false
-    default: "20"
+    default: "26"
   working-directory:
     description: Directorio donde está el package.json
     required: false
