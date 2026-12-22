@@ -13,7 +13,7 @@ Plantillas corporativas de CI reutilizables (TP integrador, Curso Avanzado de CI
 
 1. **Preparar ambiente** (composite action, con caché de npm) y correr tests.
 2. **Build local** con `load: true` (no se publica).
-3. **Trivy** con `severity: CRITICAL` y `exit-code: 1`: si hay CVEs críticos corrige el pipeline falla y no se publica nada.
+3. **Trivy** con `severity: CRITICAL` y `exit-code: 1`: si hay CVEs críticos (con fix disponible) el pipeline falla y no se publica nada.
 4. **Publicación** en GHCR con tags dinámicos: `sha-<corto>`, `<sha completo>` y `latest` (solo rama por defecto), más labels OCI (`org.opencontainers.image.revision`, etc.).
 
 ## Uso desde un microservicio
