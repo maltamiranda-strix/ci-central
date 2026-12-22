@@ -1,0 +1,39 @@
+name: Setup ambiente Node
+description: Checkout del código, setup de Node.js y caché de dependencias npm.
+inputs:
+  node-version:
+    description: Versión de Node.js
+    required: false
+    default: "20"
+  working-directory:
+    description: Directorio donde está el package.json
+    required: false
+    default: "."
+outputs:
+  cache-hit:
+    description: "true si el caché de npm se restauró con la clave exacta"
+    value: ${{ steps.npm-cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Caché de dependencias npm
+      id: npm-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-node${{ inputs.node-version }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: |
+          npm-${{ runner.os }}-node${{ inputs.node-version }}-
+
+    - name: Instalar dependencias
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci
